@@ -4,7 +4,7 @@
 
 - APP（Claude Artifact）：https://claude.ai/artifact/Qqn6vizsZjX64cD8PrXMpP
 - 規格書：https://claude.ai/artifact/AiTkiBnoU2KkiM9tRhuCyy
-- 原始碼：`app/index.html`（發佈時用 Artifact 工具，capabilities: db、sample{images}、dictation）
+- 原始碼：`app/index.html`（完整 HTML；capabilities: db、sample{images}、dictation；模型 claude-sonnet-5-5）
 
 ## 迭代方式
 1. 回饋存在 APP 資料庫的 `feedback` 集合。

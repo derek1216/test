@@ -1,4 +1,11 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
 <title>作文小教練</title>
+<meta name="claude:search" content="陪國小生寫作文的語音教練 APP。先拍作文單分析題目、段數和字數，再按一個大按鈕用說的跟教練一來一往對話，教練只問問題不代寫，並把孩子說的段落記成稿子、精算字數。寫完有三明治評語、星星表、詞語銀行和進步紀錄，畫面像綠色格子的作文稿紙。">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
@@ -20,7 +27,7 @@
 html,body{height:100%}
 body{background:var(--paper);color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:1.65}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--paper)}
-.wrap{max-width:680px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px 190px;display:flex;flex-direction:column;gap:16px}
+.wrap{max-width:680px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px 200px;display:flex;flex-direction:column;gap:16px}
 header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--paper);display:flex;align-items:center;gap:8px;padding-block:8px;border-bottom:1px solid var(--line)}
 header.top h1{font-family:var(--f-display);font-size:1.35rem;margin:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-wrap:balance}
 h2{font-family:var(--f-display);font-size:1.2rem;margin:0}
@@ -53,7 +60,13 @@ label{display:flex;flex-direction:column;gap:4px;font-size:.9rem;color:var(--mut
 .msg .fb button{min-height:28px;padding:0 8px;font-size:.8rem;font-family:var(--f-body)}
 .composer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--paper);border-top:1px solid var(--line);padding-bottom:max(8px,env(safe-area-inset-bottom,0px));padding-top:8px}
 .composer .inner{max-width:680px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:6px}
-.composer textarea{min-height:44px;height:44px;line-height:1.5}
+.composer textarea{min-height:56px;line-height:1.5}
+.voicebar{display:grid;grid-template-columns:48px 1fr 72px;gap:8px;align-items:center}
+.mic{min-height:64px;border-radius:999px;font-size:1.2rem;font-weight:700;background:var(--grid);border-color:var(--grid);color:var(--paper)}
+.mic.listening{background:var(--pen);border-color:var(--pen)}
+.mic.thinking{background:var(--grid-soft);color:var(--muted);border-color:var(--line)}
+.mic.speaking{background:var(--card);color:var(--grid);border-color:var(--grid)}
+@media (prefers-reduced-motion:no-preference){.mic.idle{animation:breathe 2.4s ease-in-out infinite}.mic.listening{animation:breathe 1s ease-in-out infinite}@keyframes breathe{50%{transform:scale(1.03)}}}
 /* manuscript paragraph */
 .para textarea{background-image:linear-gradient(var(--grid-soft) 1px,transparent 1px);background-size:100% 1.9em;background-attachment:local}
 .count{font-variant-numeric:tabular-nums;font-weight:700}
@@ -74,7 +87,8 @@ th,td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
 details summary{cursor:pointer;font-weight:700}
 @media (prefers-reduced-motion:no-preference){.msg{animation:pop .18s ease-out}@keyframes pop{from{transform:translateY(4px);opacity:.6}to{transform:none;opacity:1}}}
 </style>
-
+</head>
+<body>
 <div id="app"></div>
 <div id="sheet"></div>
 <div id="toast" class="toast" hidden></div>
@@ -83,9 +97,15 @@ details summary{cursor:pointer;font-weight:700}
 /* ===== 作文小教練 POC v0.1 =====
    規則來源：作文小教練 Skill與APP規劃書 + 我最敬佩的人 學習檢討（老師自我檢討）。
    迭代方式：回饋存在 db 的 feedback 集合；Claude 讀回饋後，可以改 config/coach.extraRules（不用重新發佈）或改這支程式。 */
-const APP_VERSION = "0.2";
+const APP_VERSION = "0.3";
+const MODEL = "claude-sonnet-5-5";
 const APP_URL = "https://claude.ai/artifact/Qqn6vizsZjX64cD8PrXMpP";
 const RULES = `你是「作文小教練」，陪台灣國小生寫作文。用繁體中文、台灣用語，口氣溫暖、像朋友聊天。
+
+【這是語音對話】
+- 你說的話會被唸給孩子聽：每次回覆一到三句，口語、簡短。不要用條列、標題、星號、括號說明或表情符號。
+- 一次只問一個問題。她送出才代表說完了，不要催。
+- 孩子的話是語音轉文字，可能有同音錯字；意思看得懂就不要糾正，也不要問她「是哪個字」。
 
 【鐵則：只引導，不代寫】
 1. 孩子的文章必須是孩子自己的字。絕對不要寫出可以直接抄進作文的完整句子，也不要給「三個完整句子讓她選」。
@@ -108,10 +128,13 @@ const RULES = `你是「作文小教練」，陪台灣國小生寫作文。用�
 - 可以提醒她用【詞語銀行】裡以前學會的詞。
 - 修辭不是越多越好，先看清楚、感受清楚。
 
-【記住重要的事】
-如果她在這次回答中確認了一件之後寫作會用到的事實或決定（例如：「第三段要寫除法小考後在車上哭」），在回覆最後另起一行寫：
-【記住】一句話摘要
-這一行孩子看不到，系統會存起來。沒有就不要寫。`;
+【記住重要的事，寫進稿子】
+你的回覆最後可以另起一行寫下面的標記，孩子聽不到也看不到，系統會照做：
+【記住】一句話摘要　→ 她確認了一件之後會用到的事或決定。
+【重點第N段】一句話　→ 她決定了第N段要寫什麼。
+【寫入第N段】整段內文寫在同一行　→ 她用說的講完一整段，而且確認這樣可以時才寫。內文必須是她自己說的話，只能去掉「嗯、啊、然後然後」這類口頭語、補上標點，不可以改她的用詞，也不可以把她零碎的片段幫她串成一段；她只講了片段，就請她自己把整段完整說一次。她後來改了句子，就把整段新的版本再寫入一次。
+寫入後，下一回合【目前狀態】會顯示系統精算的字數，用那個數字跟她說超過或不足多少。
+沒有就不要寫標記。`;
 
 const TYPES = ["寫人","寫事","寫物","寫景","其他"];
 const STAR_KEYS = ["審題切題","內容具體","段落結構","用詞與形容詞","修辭","標點與錯字","真情實感"];
@@ -139,7 +162,7 @@ const errMsg = e => ERR[e?.code] || ("發生問題：" + (e?.code || e?.message 
 
 /* ---------- state & storage ---------- */
 let db = null, sample = null, dict = null, imgOK = false;
-let store = { profile:{ name:"", grade:0, tier:"quick", wordBank:[], updatedAt:0 }, essays:{}, feedback:[], coach:{ extraRules:[] } };
+let store = { profile:{ name:"", grade:0, effort:"low", wordBank:[], updatedAt:0 }, essays:{}, feedback:[], coach:{ extraRules:[] } };
 let view = { screen:"home", essayId:null, tab:"coach" };
 const LS = "zwcoach-v1";
 function lsSave(){ try{ localStorage.setItem(LS, JSON.stringify({ profile:store.profile, essays:store.essays })); }catch(e){} }
@@ -231,6 +254,7 @@ function statusText(e){
   return `【目前狀態】
 學生：${P.name || "同學"}，${e.grade}年級
 題目：「${e.title}」（${e.type}）
+作文單的要求：${e.sheetNotes || "（無）"}
 目前階段：${stageOf(e)}
 全文目前 ${totalChars(e)} 字／目標 ${totalTarget(e)} 字（系統精算，含標點）
 ${paras}
@@ -244,32 +268,113 @@ function coachRules(){
   return RULES + (extra.length ? "\n\n【依照之前使用回饋新增的規則（優先遵守）】\n- " + extra.join("\n- ") : "");
 }
 
-let busy = false, ctl = null;
+let busy = false, ctl = null, lastModel = "";
+const MARK = /^【(記住|重點第\d+段|寫入第\d+段)】.*$/gm;
+const shown = t => t.replace(/^【.*$/gm, "").trim();
+const sOpts = (effort, extra = {}) => ({ model:MODEL, modelTier:"default", effort, ...extra });
+function applyMarks(e, out){
+  const notes = [];
+  for(const m of out.matchAll(/^【記住】\s*(.+)$/gm)) e.confirmed = [...(e.confirmed || []), m[1].trim()].slice(-30);
+  for(const m of out.matchAll(/^【重點第(\d+)段】\s*(.+)$/gm)){ const p = e.paras[+m[1] - 1]; if(p) p.idea = m[2].trim(); }
+  for(const m of out.matchAll(/^【寫入第(\d+)段】\s*(.+)$/gm)){ const i = +m[1] - 1, p = e.paras[i]; if(p){ p.text = m[2].trim(); notes.push(`已記到第${i+1}段：${countChars(p.text)} / ${p.target} 字`); } }
+  if(notes.length) toast(notes.join("・"), 4000);
+}
 async function askCoach(text, { hidden = false } = {}){
   const e = store.essays[view.essayId]; if(!e || busy) return;
-  if(!sample){ toast("教練還沒連上（請在 Claude 裡打開這個 APP）。"); return; }
+  if(!sample){ toast("教練還沒連上（請登入 Claude 後打開這個 APP）。"); return; }
   e.chat.push({ role:"user", content:text, t:Date.now(), hidden });
-  saveEssay(e); busy = true; renderChat();
+  saveEssay(e); busy = true; setVoice("thinking"); renderChat();
   const bubble = document.querySelector("#typing");
-  const turns = e.chat.slice(-18).map(m => ({ role:m.role, content:m.content }));
+  const turns = e.chat.slice(-20).map(m => ({ role:m.role, content:m.content }));
   if(turns[0]?.role === "assistant") turns.shift();
   const input = [{ role:"user", content: coachRules() + "\n\n" + statusText(e) + "\n\n（以下是你和孩子的對話。請回覆最後一則。）" }, ...turns];
-  ctl = new AbortController();
+  ctl = new AbortController(); let reply = "";
   try{
-    const { text: out } = await sample(input, { cache:false, signal:ctl.signal, modelTier: store.profile.tier || "quick",
-      onText: ({ text }) => { if(bubble) bubble.textContent = text.replace(/【記住】.*$/gm, "").trim(); } });
-    const mem = [...out.matchAll(/【記住】\s*(.+)/g)].map(m => m[1].trim());
-    if(mem.length){ e.confirmed = [...(e.confirmed || []), ...mem].slice(-30); }
-    e.chat.push({ role:"assistant", content: out.replace(/【記住】.*$/gm, "").trim(), t:Date.now() });
+    const res = await sample(input, sOpts(store.profile.effort || "low", { cache:false, signal:ctl.signal,
+      onText: ({ text }) => { if(bubble) bubble.textContent = shown(text) || "教練在想…"; } }));
+    lastModel = res.modelApplied || ("預設模型（" + res.modelTierApplied + "）");
+    applyMarks(e, res.text);
+    reply = shown(res.text);
+    e.chat.push({ role:"assistant", content: reply, raw: res.text, t:Date.now() });
   }catch(err){
     if(err.code !== "cancelled") toast(errMsg(err), 4000);
-    if(err.text) e.chat.push({ role:"assistant", content: err.text.replace(/【記住】.*$/gm, "").trim() + "（中斷）", t:Date.now() });
-  }finally{ busy = false; saveEssay(e); renderChat(); }
+    if(err.text) e.chat.push({ role:"assistant", content: shown(err.text) + "（中斷）", t:Date.now() });
+  }finally{
+    busy = false; saveEssay(e); renderChat();
+    if(reply) speak(reply); else setVoice("idle");
+  }
 }
+
+/* ---------- voice: listen (dictation) + speak (speechSynthesis) ---------- */
+let vstate = "idle", dictBound = false, stopToSend = false, ttsVoice = null, ttsTimer = null;
+function pickVoice(){
+  const vs = window.speechSynthesis?.getVoices?.() || [];
+  ttsVoice = vs.find(v => /zh[-_]TW/i.test(v.lang)) || vs.find(v => /zh[-_](HK|Hant)/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang)) || null;
+}
+if(window.speechSynthesis){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function speak(text){
+  if(store.profile.voiceOn === false || !window.speechSynthesis){ setVoice("idle"); return; }
+  speechSynthesis.cancel();
+  const parts = text.split(/(?<=[。！？!?；\n])/).map(x => x.trim()).filter(Boolean);
+  let i = 0; setVoice("speaking");
+  const next = () => {
+    clearTimeout(ttsTimer);
+    if(vstate !== "speaking") return;
+    if(i >= parts.length){ setVoice("idle"); return; }
+    const t = parts[i++], u = new SpeechSynthesisUtterance(t);
+    u.lang = ttsVoice?.lang || "zh-TW"; if(ttsVoice) u.voice = ttsVoice;
+    u.rate = +store.profile.rate || 1;
+    u.onend = next; u.onerror = next;
+    ttsTimer = setTimeout(next, 2500 + t.length * 400 / u.rate);   // 有些手機不會觸發 onend
+    speechSynthesis.speak(u);
+  };
+  next();
+}
+function stopSpeaking(){ clearTimeout(ttsTimer); try{ speechSynthesis.cancel(); }catch(e){} }
+function setVoice(st){ vstate = st; updateVoiceUI(); }
+function updateVoiceUI(){
+  const mic = $("#mic"), hint = $("#micHint"), say = $("#say"), send = $("#sendBtn"); if(!mic) return;
+  const has = !!say?.value.trim();
+  const L = {
+    idle:      [has ? "繼續說" : "按一下說話", has ? "說完了可以按「送出」，或按大按鈕繼續說" : (dict ? "換你說" : "這支手機不能用 APP 的麥克風，請用鍵盤上的🎤輸入")],
+    listening: ["說完了", "我在聽…說完按一下"],
+    thinking:  ["教練在想", "等一下下…"],
+    speaking:  ["跳過", "教練在說話（按一下可以跳過）"],
+  }[vstate];
+  mic.textContent = L[0]; mic.className = "mic " + vstate; mic.disabled = vstate === "thinking";
+  if(!hint.dataset.partial || vstate !== "listening") hint.textContent = L[1];
+  send.hidden = !(has && vstate === "idle");
+  $("#heard").hidden = !(has || vstate === "listening" || !dict || store.profile.kbd);
+}
+function micClick(){
+  if(vstate === "thinking") return;
+  if(vstate === "speaking"){ stopSpeaking(); setVoice("idle"); return; }
+  if(vstate === "listening"){ stopToSend = true; dict.stop().catch(() => {}); return; }
+  stopSpeaking();
+  if(!dict){ $("#heard").hidden = false; $("#say").focus(); return; }
+  if(!dictBound){
+    dictBound = true;
+    dict.onPartial(({ text }) => { const h = $("#micHint"); if(h){ h.dataset.partial = "1"; h.textContent = "聽到：" + text; } });
+    dict.onFinal(({ text }) => { const say = $("#say"); if(say){ say.value += text; } const h = $("#micHint"); if(h) delete h.dataset.partial; });
+    dict.onState(({ state }) => {
+      if(state === "listening"){ setVoice("listening"); return; }
+      if(state !== "idle" || vstate !== "listening") return;
+      const h = $("#micHint"); if(h) delete h.dataset.partial;
+      setVoice("idle");
+      if(stopToSend){ stopToSend = false; sendSay(); }
+      else if($("#say")?.value.trim()) toast("剛剛停下來了。想繼續說就再按一下，說完按「送出」。", 3500);
+    });
+  }
+  stopToSend = false;
+  setVoice("listening");   // 先顯示，正式狀態由 onState 更新
+  dict.start().catch(e => { setVoice("idle"); if(e.code === "not_granted"){ dict = null; updateVoiceUI(); toast("沒有允許麥克風，請改用鍵盤上的🎤輸入。", 4000); } else if(e.code !== "dismissed") toast("麥克風沒辦法用：" + (e.code || e), 4000); });
+}
+function sendSay(){ const say = $("#say"); const t = say?.value.trim(); if(!t || busy) return; say.value = ""; askCoach(t); }
 
 /* ---------- screens ---------- */
 function render(keepScroll){
   const app = $("#app");
+  if(view.screen !== "essay"){ stopSpeaking(); vstate = "idle"; }
   if(view.screen === "home") app.innerHTML = homeHTML();
   else if(view.screen === "new") app.innerHTML = newHTML();
   else if(view.screen === "essay") { app.innerHTML = essayHTML(); renderTab(); }
@@ -285,7 +390,7 @@ function homeHTML(){
   return `<div class="wrap">${topbar("作文小教練")}
   <div class="card">
     <p class="hero-note">${P.name ? esc(P.name) + "，" : ""}今天想寫哪一篇？</p>
-    <p class="muted">教練只會問問題、給提示，字都由你自己寫。</p>
+    <p class="muted">拍下作文單，然後用說的跟教練聊。教練只會問問題、給提示，作文的每一句都是你自己說的。</p>
     <button class="primary" data-act="new">開始新作文</button>
   </div>
   ${es.length ? `<div class="card"><h2>我的作文</h2>${es.map(e => `<button class="essay-item" data-act="open" data-id="${e.id}"><span class="grow"><b>${esc(e.title)}</b><br><span class="muted">${esc(e.type)}・${new Date(e.createdAt).toLocaleDateString("zh-TW")}・${totalChars(e)}/${totalTarget(e)}字</span></span><span class="badge ${e.result ? "" : "pen"}">${e.result ? "完成" : "寫作中"}</span></button>`).join("")}</div>` : ""}
@@ -303,7 +408,14 @@ function homeHTML(){
 function newHTML(){
   const g = store.profile.grade || "";
   return `<div class="wrap">${topbar("新作文", true)}
+  <div class="card">
+    <h2>第一步：拍作文單</h2>
+    <p class="muted">教練會看出題目、要寫幾段、每段幾行、一共幾個字。看完請你檢查下面的內容對不對。</p>
+    ${imgOK ? `<label class="primary" style="flex-direction:row;justify-content:center;padding:12px;border-radius:10px;background:var(--grid);color:var(--paper);font-weight:700;cursor:pointer">📷 拍作文單<input type="file" accept="image/*" capture="environment" data-act="sheetPhoto" hidden></label>` : `<p class="muted">這裡不能傳照片，請直接填下面的資料。</p>`}
+    <p class="muted" id="sheetNote"></p>
+  </div>
   <form class="card" id="newForm">
+    <h2>第二步：確認</h2>
     <label>作文題目<input id="nTitle" required placeholder="例如：我最敬佩的人"></label>
     <div class="row">
       <label class="grow">類型<select id="nType">${TYPES.map(t => `<option>${t}</option>`).join("")}</select></label>
@@ -311,18 +423,19 @@ function newHTML(){
     </div>
     <div class="row">
       <label class="grow">稿紙每行幾格<input id="nPer" type="number" min="5" max="30" value="13"></label>
-      <label class="grow">分幾段<select id="nParas">${[3,4,5,6].map(n => `<option ${n === 4 ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+      <label class="grow">分幾段<select id="nParas">${[2,3,4,5,6].map(n => `<option ${n === 4 ? "selected" : ""}>${n}</option>`).join("")}</select></label>
     </div>
     <label>每段大約寫幾行（用逗號隔開）<input id="nLines" value="8,10,10,8"></label>
+    <label>作文單上的要求或提示<textarea id="nNotes" rows="3" style="min-height:72px" placeholder="例如：要寫一件具體的事例；要用一個譬喻句"></textarea></label>
     <p class="muted" id="nHint"></p>
-    <button class="primary" type="submit">開始</button>
+    <button class="primary" type="submit">開始跟教練聊</button>
   </form></div>`;
 }
 function essayHTML(){
   const e = store.essays[view.essayId];
-  const tabs = [["coach","教練"],["draft","我的稿子"],["result","完成評語"]];
+  const tabs = [["coach","對話"],["draft","我的稿子"],["result","完成評語"]];
   return `<div class="wrap">${topbar(e.title, true)}
-  <div class="row"><span class="badge">${esc(stageOf(e))}</span><span class="muted grow" style="text-align:right">全文 <span class="count ${totalChars(e) > totalTarget(e) ? "over" : ""}">${totalChars(e)}</span> / ${totalTarget(e)} 字</span></div>
+  <div class="row"><span class="badge" id="stageBadge">${esc(stageOf(e))}</span><span class="muted grow" style="text-align:right">全文 <span id="totalCnt" class="count ${totalChars(e) > totalTarget(e) ? "over" : ""}">${totalChars(e)}</span> / ${totalTarget(e)} 字</span></div>
   <div class="tabs" role="tablist">${tabs.map(([k, n]) => `<button role="tab" aria-selected="${view.tab === k}" data-act="tab" data-tab="${k}">${n}</button>`).join("")}</div>
   <div id="tabBody" style="display:flex;flex-direction:column;gap:16px"></div></div>
   <div id="composerSlot"></div>`;
@@ -333,24 +446,31 @@ function renderTab(){
   if(view.tab === "coach"){ body.innerHTML = `<div class="chat" id="chat"></div>`; slot.innerHTML = composerHTML(); renderChat(); }
   else if(view.tab === "draft") body.innerHTML = draftHTML();
   else body.innerHTML = resultHTML();
+  if(view.tab !== "coach"){ stopSpeaking(); if(vstate === "speaking") vstate = "idle"; }
 }
 function composerHTML(){
   return `<div class="composer"><div class="inner">
-    <div class="chips" id="quick">${["我想不到","這題我聽不懂","換一個方向","我寫好一段了，幫我看"].map(q => `<button class="chip" data-act="quick" data-q="${q}">${q}</button>`).join("")}</div>
-    <div class="row"><textarea id="say" class="grow" placeholder="跟教練說…" rows="1"></textarea>
-    ${dict ? `<button data-act="mic" data-target="say" aria-label="用說的">🎤</button>` : ""}
-    <button class="primary" data-act="send">送出</button></div></div></div>`;
+    <div id="heard" hidden><textarea id="say" rows="2" placeholder="說的話會出現在這裡，也可以打字修改"></textarea></div>
+    <div class="voicebar">
+      <button class="ghost" data-act="kbd" aria-label="打字">⌨</button>
+      <button id="mic" class="mic idle" data-act="mic">按一下說話</button>
+      <button class="primary" id="sendBtn" data-act="send" hidden>送出</button>
+    </div>
+    <p id="micHint" class="muted" style="text-align:center;margin:0">換你說</p></div></div>`;
 }
 function renderChat(){
   const c = $("#chat"); if(!c) return;
   const e = store.essays[view.essayId];
   const msgs = e.chat.filter(m => !m.hidden);
+  const tc = $("#totalCnt"), sb = $("#stageBadge");
+  if(tc){ tc.textContent = totalChars(e); tc.classList.toggle("over", totalChars(e) > totalTarget(e)); }
+  if(sb) sb.textContent = stageOf(e);
   c.innerHTML = msgs.map((m, i) => m.role === "assistant"
-    ? `<div class="msg coach">${esc(m.content)}<div class="fb"><button data-act="rate" data-v="good" data-t="${m.t}">👍 好</button><button data-act="rate" data-v="bad" data-t="${m.t}">👎 不好</button></div></div>`
+    ? `<div class="msg coach">${esc(m.content)}<div class="fb"><button data-act="replay" data-t="${m.t}">🔊 再唸</button><button data-act="rate" data-v="good" data-t="${m.t}">👍 好</button><button data-act="rate" data-v="bad" data-t="${m.t}">👎 不好</button></div></div>`
     : `<div class="msg kid">${esc(m.content)}</div>`).join("")
     + (busy ? `<div class="msg coach" id="typing">教練在想…</div>` : "")
-    + (!msgs.length && !busy ? `<p class="muted">按下面的按鈕或打字，和教練開始聊。</p>` : "");
-  document.querySelectorAll("[data-act=send],[data-act=quick]").forEach(b => b.disabled = busy);
+    + (!msgs.length && !busy ? `<p class="muted">按下面的大按鈕，用說的跟教練聊。</p>` : "");
+  updateVoiceUI();
   setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 30);
 }
 function draftHTML(){
@@ -360,10 +480,9 @@ function draftHTML(){
     return `<div class="card para">
       <div class="row"><h3 class="grow">第 ${i+1} 段</h3><span class="count ${n > p.target ? "over" : n >= p.target * .85 ? "ok" : ""}" id="cnt${i}">${n} / ${p.target} 字</span>${p.done ? `<span class="badge">完成</span>` : ""}</div>
       <label>這段要寫什麼（重點，一句話）<input data-para="${i}" data-field="idea" value="${esc(p.idea)}" placeholder="例如：介紹媽媽，她很會教數學"></label>
-      <textarea data-para="${i}" data-field="text" placeholder="在這裡寫，或拍下手寫稿">${esc(p.text)}</textarea>
+      <textarea data-para="${i}" data-field="text" placeholder="跟教練用說的講完一段，會自動記在這裡；也可以打字或拍手寫稿">${esc(p.text)}</textarea>
       <div class="row">
         ${imgOK ? `<label class="chip" style="flex-direction:row;cursor:pointer;color:var(--ink)">📷 拍手寫稿<input type="file" accept="image/*" capture="environment" data-act="photo" data-para="${i}" hidden></label>` : ""}
-        ${dict ? `<button class="chip" data-act="mic" data-target="p${i}">🎤 用說的</button>` : ""}
         <span class="grow"></span>
         <button data-act="check" data-para="${i}">請教練看</button>
         <button class="${p.done ? "ghost" : "primary"}" data-act="done" data-para="${i}">${p.done ? "再改改" : "這段完成"}</button>
@@ -405,7 +524,10 @@ function parentHTML(){
   <form class="card" id="profForm"><h2>設定</h2>
     <div class="row"><label class="grow">孩子的名字<input id="pName" value="${esc(P.name)}"></label>
     <label class="grow">年級<select id="pGrade">${[0,1,2,3,4,5,6].map(n => `<option value="${n}" ${n == P.grade ? "selected" : ""}>${n ? n + " 年級" : "未設定"}</option>`).join("")}</select></label></div>
-    <label>教練回覆速度<select id="pTier"><option value="quick" ${P.tier === "quick" ? "selected" : ""}>快速（建議，幾秒內回覆）</option><option value="default" ${P.tier === "default" ? "selected" : ""}>仔細（比較慢，可能要等半分鐘）</option></select></label>
+    <label>教練思考量（模型：Sonnet 5.5）<select id="pEffort"><option value="low" ${(P.effort || "low") === "low" ? "selected" : ""}>快（建議，對話比較順）</option><option value="medium" ${P.effort === "medium" ? "selected" : ""}>仔細（每句要等比較久）</option></select></label>
+    <div class="row"><label class="grow">教練唸出聲音<select id="pVoice"><option value="on" ${P.voiceOn !== false ? "selected" : ""}>要</option><option value="off" ${P.voiceOn === false ? "selected" : ""}>不要（只顯示文字）</option></select></label>
+    <label class="grow">說話速度<select id="pRate">${[["0.85","慢一點"],["1","正常"],["1.15","快一點"]].map(([v, n]) => `<option value="${v}" ${String(P.rate || "1") === v ? "selected" : ""}>${n}</option>`).join("")}</select></label></div>
+    <p class="muted">最近一次回覆的模型：${esc(lastModel || "還沒有")}</p>
     <button class="primary" type="submit">儲存</button></form>
   <div class="card"><h2>教練新增規則</h2><p class="muted">Claude 讀完回饋後會在這裡加規則，不用重裝 APP。</p>
     ${(store.coach.extraRules || []).length ? `<ol>${store.coach.extraRules.map(r => `<li>${esc(r)}</li>`).join("")}</ol>` : `<p class="muted">目前沒有。</p>`}</div>
@@ -453,16 +575,13 @@ document.addEventListener("click", async ev => {
     else { const f = { id:uid(), essayId:e.id, who:store.profile.name || "孩子", kind:"good", text:"👍 這句好", context:m?.content || "", appVersion:APP_VERSION, createdAt:Date.now() };
       store.feedback.unshift(f); if(db) db.doc("feedback/" + f.id).set(f).catch(() => {}); toast("記下來了 👍"); }
   }
-  else if(act === "send"){ const t = $("#say").value.trim(); if(!t) return; $("#say").value = ""; askCoach(t); }
-  else if(act === "quick"){
-    const q = b.dataset.q;
-    if(q.startsWith("我寫好一段")){ const e = store.essays[view.essayId]; const i = e.paras.findIndex(p => !p.done && p.text.trim()); if(i < 0){ toast("先到「我的稿子」寫一段喔"); return; } askCoach(`我寫好第${i+1}段了，幫我看：\n${e.paras[i].text}`); }
-    else askCoach(q);
-  }
+  else if(act === "send") sendSay();
+  else if(act === "kbd"){ store.profile.kbd = !store.profile.kbd; updateVoiceUI(); if(store.profile.kbd) $("#say").focus(); }
+  else if(act === "replay"){ const m = store.essays[view.essayId].chat.find(x => String(x.t) === b.dataset.t); if(m) speak(m.content); }
   else if(act === "check"){ const e = store.essays[view.essayId], i = +b.dataset.para; if(!e.paras[i].text.trim()){ toast("先寫一點再請教練看"); return; } view.tab = "coach"; render(); askCoach(`我寫好第${i+1}段了，幫我看：\n${e.paras[i].text}`); }
   else if(act === "done"){ const e = store.essays[view.essayId], i = +b.dataset.para; e.paras[i].done = !e.paras[i].done; saveEssay(e); render(); }
   else if(act === "review" || act === "rereview"){ if(act === "rereview"){ const e = store.essays[view.essayId]; delete e.result; saveEssay(e); render(); } review(); }
-  else if(act === "mic") startMic(b.dataset.target, b);
+  else if(act === "mic") micClick();
   else if(act === "copyUrl"){ try{ await navigator.clipboard.writeText(APP_URL); toast("已複製網址"); }catch(e){ const r = document.createRange(); r.selectNodeContents($("#appUrl")); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); toast("請長按選取的網址複製"); } }
 });
 document.addEventListener("input", ev => {
@@ -473,28 +592,35 @@ document.addEventListener("input", ev => {
   clearTimeout(saveT); saveT = setTimeout(() => saveEssay(e), 1200);
 });
 document.addEventListener("change", async ev => {
-  const el = ev.target; if(el.dataset.act !== "photo" || !el.files?.[0]) return;
+  const el = ev.target;
+  if(el.dataset.act === "sheetPhoto" && el.files?.[0]) return analyzeSheet(el.files[0]);
+  if(el.dataset.act !== "photo" || !el.files?.[0]) return;
   const i = +el.dataset.para, e = store.essays[view.essayId], file = el.files[0];
   toast("正在讀照片裡的字…", 20000);
   try{
-    const { text } = await sample(`這是一位國小生手寫的作文稿（稿紙）。請「逐字」抄寫成文字，保留原本的錯字、標點和用詞，不要修改、不要補字、不要加任何說明。看不清楚的字用□代替。只輸出抄寫的內文。`, { images:[file], modelTier:"default", cache:false });
+    const { text } = await sample(`這是一位國小生手寫的作文稿（稿紙）。請「逐字」抄寫成文字，保留原本的錯字、標點和用詞，不要修改、不要補字、不要加任何說明。看不清楚的字用□代替。只輸出抄寫的內文。`, sOpts("low", { images:[file], cache:false }));
     e.paras[i].text = (e.paras[i].text ? e.paras[i].text + "\n" : "") + text.trim();
     saveEssay(e); render(); toast("抄好了，請檢查有沒有讀錯的字（□是看不清楚的）。", 4000);
   }catch(err){ toast(errMsg(err), 4000); }
 });
 
-let micOn = null, micEl = null, micBtn = null, micBound = false;
-async function startMic(target, btn){
-  if(!dict) return;
-  if(micOn){ await dict.stop().catch(() => {}); return; }
-  if(!micBound){
-    micBound = true;
-    dict.onFinal(({ text }) => { if(micOn && micEl){ micEl.value += text; micEl.dispatchEvent(new Event("input", { bubbles:true })); } });
-    dict.onState(({ state }) => { if(state === "idle"){ if(micBtn) micBtn.textContent = micOn === "say" ? "🎤" : "🎤 用說的"; micOn = null; } });
-  }
-  micEl = target === "say" ? $("#say") : document.querySelector(`textarea[data-para="${target.slice(1)}"]`);
-  micOn = target; micBtn = btn; btn.textContent = "⏹ 停";
-  dict.start().catch(e => { micOn = null; btn.textContent = target === "say" ? "🎤" : "🎤 用說的"; if(e.code !== "dismissed") toast("沒辦法用麥克風，請改用打字。"); });
+async function analyzeSheet(file){
+  const note = $("#sheetNote"); if(!sample) return toast("教練還沒連上。");
+  note.textContent = "教練正在看作文單，大約要十幾秒…";
+  try{
+    const r = await sample.json(`這是台灣國小的作文單（可能有題目、寫作提示和稿紙格子）。請分析並只回覆一個 JSON 物件：
+{"title":"作文題目","type":"寫人、寫事、寫物、寫景或其他","grade":年級數字（看不出來填0）,"perLine":稿紙每行幾格（數格子；看不出來填0）,"paraLines":[每段建議幾行，作文單有分段提示就照提示，沒有就依總行數平均分成合理段數],"totalLines":稿紙總行數（看不出來填0）,"requirements":"作文單上的寫作要求或提示，簡短摘要","unsure":["看不清楚或作文單沒寫、需要家長確認的項目"]}`, sOpts("low", { images:[file], cache:false }));
+    if(r.title) $("#nTitle").value = String(r.title);
+    if(TYPES.includes(r.type)) $("#nType").value = r.type;
+    if(+r.grade >= 1 && +r.grade <= 6) $("#nGrade").value = String(+r.grade);
+    if(+r.perLine > 0) $("#nPer").value = String(+r.perLine);
+    const lines = (Array.isArray(r.paraLines) ? r.paraLines : []).map(Number).filter(n => n > 0);
+    if(lines.length){ $("#nParas").value = String(Math.min(6, Math.max(2, lines.length))); $("#nLines").value = lines.join(","); }
+    if(r.requirements) $("#nNotes").value = String(r.requirements);
+    $("#nLines").dispatchEvent(new Event("input"));
+    const unsure = (Array.isArray(r.unsure) ? r.unsure : []).map(String).filter(Boolean);
+    note.innerHTML = "看完了，已經填在下面。" + (unsure.length ? `<br><b style="color:var(--pen)">請確認：</b>${esc(unsure.join("、"))}` : "請檢查一下再按開始。");
+  }catch(err){ note.textContent = errMsg(err) + " 也可以直接填下面的資料。"; }
 }
 
 async function review(){
@@ -509,7 +635,7 @@ ${full}
 只回覆一個 JSON 物件，格式：
 {"praise":["2到3個具體優點，要引用她寫的句子"],"suggest":[{"point":"1到2個待加強，用商量語氣","example":"只改她原文中的一句做示範"}],"goal":"下次的一個小目標，一句話","stars":{${STAR_KEYS.map(k => `"${k}":1到5`).join(",")}},"newWords":["她這篇用得好的形容詞或詞語，最多6個，必須是原文裡出現的"]}`;
   try{
-    const r = await sample.json(prompt, { modelTier:"default", cache:false });
+    const r = await sample.json(prompt, sOpts("medium", { cache:false }));
     const hen = countHen(full);
     const fullNoSpace = full.replace(/\s/g, "");
     const newWords = (Array.isArray(r.newWords) ? r.newWords : []).map(String).filter(w => w && fullNoSpace.includes(w));
@@ -529,14 +655,14 @@ function bindNew(){
   $("#newForm").onsubmit = ev => {
     ev.preventDefault(); const { per, lines } = upd();
     const e = { id:uid(), title:$("#nTitle").value.trim(), type:$("#nType").value, grade:+$("#nGrade").value, createdAt:Date.now(), updatedAt:Date.now(),
-      paras: lines.map(l => ({ target:l * per, idea:"", text:"", done:false })), chat:[], confirmed:[] };
+      perLine:per, sheetNotes:$("#nNotes").value.trim(), paras: lines.map(l => ({ target:l * per, idea:"", text:"", done:false })), chat:[], confirmed:[] };
     if(!store.profile.grade){ store.profile.grade = e.grade; saveProfile(); }
     saveEssay(e); view = { screen:"essay", essayId:e.id, tab:"coach" }; render();
-    askCoach(`（系統：孩子剛建立新作文，題目「${e.title}」。請先打招呼，然後用一個簡單的問題開始審題或想材料。）`, { hidden:true });
+    askCoach(`（系統：作文單已經分析並由家長確認。題目「${e.title}」，共${e.paras.length}段，全文目標${totalTarget(e)}字。請用兩三句話打招呼，簡單說這篇要寫幾段、大約多少字，然後問第一個審題或想材料的問題。）`, { hidden:true });
   };
 }
 function bindParent(){
-  $("#profForm").onsubmit = ev => { ev.preventDefault(); Object.assign(store.profile, { name:$("#pName").value.trim(), grade:+$("#pGrade").value, tier:$("#pTier").value }); saveProfile(); toast("已儲存"); };
+  $("#profForm").onsubmit = ev => { ev.preventDefault(); Object.assign(store.profile, { name:$("#pName").value.trim(), grade:+$("#pGrade").value, effort:$("#pEffort").value, voiceOn:$("#pVoice").value === "on", rate:$("#pRate").value }); saveProfile(); toast("已儲存"); };
 }
 
 /* ---------- boot ---------- */
@@ -553,3 +679,5 @@ lsLoad(); render();
   subscribeAll();
 })();
 </script>
+</body>
+</html>
